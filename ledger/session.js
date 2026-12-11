@@ -1,8 +1,8 @@
 import {DatabaseSync} from 'node:sqlite';
 import {initialTime} from '../station/timetable.js';
-import {board, minute, must, showOptions} from '../station/availability.js';
+import {board, minute, must, showOptions, slot as findSlot} from '../station/availability.js';
 import {booking, change, history, present, tracking} from '../reservations/ticket.js';
-import {enter, queue} from '../reservations/door.js';
+import {enter, queue, aheadCount} from '../reservations/door.js';
 import {register, brief} from '../station/report.js';
 import {alternatives} from '../station/suggest.js';
 import {arrival, printable} from '../reservations/pass.js';
@@ -65,8 +65,11 @@ export function visits(path) {
         if (command === 'book') record = booking(input, all, active);
         else if (command === 'move' || command === 'cancel') record = change(ticket(input.key), command, input, all, active);
         else {
-          must(['arrive', 'call', 'finish'].includes(command), 'missing_action', '没有这样的操作', 404);
-          record = enter(ticket(input.key), command, input, all, active);
+          must(['arrive', 'call', 'finish', 'park', 'return'].includes(command), 'missing_action',
+            '没有这样的操作', 404);
+          const outcome = enter(ticket(input.key), command, input, all, active);
+          record = outcome.record;
+          for (const extra of outcome.touched) append.run(extra.key, JSON.stringify(extra));
         }
         append.run(record.key, JSON.stringify(record));
         page = present(record, active);
@@ -85,7 +88,11 @@ export function visits(path) {
     submit,
     board: () => board(now()),
     options: (id, search) => showOptions(id, search, tickets(), now()),
-    read: key => present(ticket(key), now()),
+    read: key => {
+      const record = ticket(key);
+      const active = now();
+      return {...present(record, active), ahead: aheadCount(findSlot(record.slot).station, tickets(), active, key)};
+    },
     history: key => history(ticket(key)),
     door: id => queue(id, tickets(), now()),
     register: id => ({now: now(), slots: register(id, tickets(), now())}),
@@ -93,7 +100,9 @@ export function visits(path) {
     alternatives: request => alternatives(tickets(), now(), request),
     arrival: key => {
       const record = present(ticket(key), now());
-      return {ticket: record, arrival: arrival(record, queue(record.place.id, tickets(), record.now))};
+      const line = queue(record.place.id, tickets(), record.now);
+      return {ticket: {...record, ahead: aheadCount(record.place.id, tickets(), record.now, key)},
+        arrival: arrival(record, line)};
     },
     printable: key => {
       const record = ticket(key);

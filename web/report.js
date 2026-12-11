@@ -2,14 +2,14 @@ import {call} from './api.js';
 import {button, el, form, group, h, hour, p, panel, parseHour} from './parts.js';
 
 function totals(window) {
-  const number = window.booked + window.queued + window.called + window.served;
+  const number = window.booked + window.queued + window.called + window.parked + window.served;
   return p('占用 ' + number + ' / ' + window.capacity + ' · ' + (window.isOpen ? '余 ' + window.available : '已开班'),
     {class: 'muted'});
 }
 
 function description(window) {
   return p('未签到 ' + window.booked + ' · 等候 ' + window.queued +
-    ' · 办理中 ' + window.called + ' · 办结 ' + window.served);
+    ' · 办理中 ' + window.called + ' · 过号暂挂 ' + window.parked + ' · 办结 ' + window.served);
 }
 
 function changes(data) {

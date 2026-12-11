@@ -2,17 +2,32 @@ import {call} from './api.js';
 import {button, el, form, group, h, hour, option, p, panel, parseHour} from './parts.js';
 
 const groups = [
-  {key: 'active', title: '办理中'}, {key: 'waiting', title: '等候区'}, {key: 'done', title: '已办结'},
+  {key: 'active', title: '办理中'}, {key: 'waiting', title: '等候区'},
+  {key: 'held', title: '过号暂挂'}, {key: 'done', title: '已办结'},
 ];
 
-function line(row, site, send, command, disabled) {
-  const entry = el('li', {}, h(3, '排队号 ' + row.number), p(row.label + ' · ' + row.slot));
-  if (command) {
-    entry.append(group(button(command === 'call' ? '叫号' : '确认办结', () => send(command, {
-      station: site, key: row.key, revision: row.revision,
-    }), {disabled, ['data-' + command]: row.number})));
-  }
+function waitingLine(row, site, send, disabled) {
+  const tags = row.returned ? ' · 已回场复排' : '';
+  const entry = el('li', {}, h(3, '排队号 ' + row.number), p(row.label + ' · ' + row.slot + tags));
+  entry.append(group(button('叫号', () => send('call', {
+    station: site, key: row.key, revision: row.revision,
+  }), {disabled, 'data-call': row.number})));
   return entry;
+}
+
+function activeLine(row, site, send) {
+  const entry = el('li', {}, h(3, '排队号 ' + row.number), p(row.label + ' · ' + row.slot));
+  entry.append(group(
+    button('确认办结', () => send('finish', {station: site, key: row.key, revision: row.revision}),
+      {'data-finish': row.number}),
+    button('过号暂挂', () => send('park', {station: site, key: row.key, revision: row.revision}),
+      {class: 'alt', 'data-park': row.number})));
+  return entry;
+}
+
+function plainLine(row) {
+  const tags = row.returned ? ' · 已回场复排' : '';
+  return el('li', {}, h(3, '排队号 ' + row.number), p(row.label + ' · ' + row.slot + tags));
 }
 
 export async function staff(host, sites, scope, changed, openReport, assist) {
@@ -40,14 +55,17 @@ export async function staff(host, sites, scope, changed, openReport, assist) {
       now.min = hour(data.now);
       now.value = hour(data.now);
       const submit = (operation, body) => changed(operation, body, reload);
-      const stages = groups.map(({key, title}) => {
-        const cards = data[key].map((item, index) => line(item, id, submit,
-          key === 'active' ? 'finish' : key === 'waiting' ? 'call' : null,
-          key === 'waiting' && (index > 0 || data.active.length > 0)));
-        return panel(h(3, title, {'data-queue': key}), cards.length
-          ? el('ol', {class: 'timeline'}, ...cards) : p('暂无号码。'));
-      });
-      queues.replaceChildren(h(2, data.site.name, {'data-desk': id}), ...stages);
+      const renderGroup = ({key, title}) => {
+        const rows = data[key];
+        let cards;
+        if (!rows.length) cards = p('暂无号码。');
+        else if (key === 'active') cards = el('ol', {class: 'timeline'}, ...rows.map(row => activeLine(row, id, submit)));
+        else if (key === 'waiting') cards = el('ol', {class: 'timeline'}, ...rows.map((row, index) =>
+          waitingLine(row, id, submit, index > 0 || data.active.length > 0)));
+        else cards = el('ol', {class: 'timeline'}, ...rows.map(plainLine));
+        return panel(h(3, title, {'data-queue': key}), cards);
+      };
+      queues.replaceChildren(h(2, data.site.name, {'data-desk': id}), ...groups.map(renderGroup));
     } catch (error) {
       if (!signal.aborted) queues.textContent = error.message;
     }

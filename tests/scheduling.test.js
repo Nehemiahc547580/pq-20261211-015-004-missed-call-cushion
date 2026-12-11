@@ -104,9 +104,10 @@ test('earliest and latest arrival boundaries distinguish an expiration from a re
   task.advance(511);
   assert.equal(desk.read(later.key).state, 'expired');
   assert.throws(() => task.stage('arrive', later), {code: 'expired'});
-  assert.equal(desk.read(first.key).state, 'queued');
+  // 班末仍在等候的票归入过期未到，不再滞留现场队列。
+  assert.equal(desk.read(first.key).state, 'expired');
   assert.equal(desk.door('hall').waiting.length, 0);
-  assert.equal(desk.door('grove').waiting.length, 1);
+  assert.equal(desk.door('grove').waiting.length, 0);
   assert.throws(() => task.send('cancel', {key: later.key, revision: 0}), {code: 'expired'});
 });
 

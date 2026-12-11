@@ -3,7 +3,7 @@ import {button, el, form, group, h, hour, p, panel} from './parts.js';
 
 const labels = {
   booked: '尚未签到', queued: '等候中', called: '正在受理', served: '已办结',
-  expired: '已过签到时段', cancelled: '已取消',
+  expired: '已过签到时段', cancelled: '已取消', parked: '过号暂挂',
 };
 
 export function assist(host, place, signal, send, back) {
@@ -23,10 +23,20 @@ export function assist(host, place, signal, send, back) {
     const working = panel(h(3, status, {'data-assist-state': ticket.state}),
       p(note), p(ticket.time + ' · ' + ticket.roleName),
       p(timing, {class: 'muted'}));
-    if (same && rule.allowed) {
+    if (same && rule.allowed && ticket.state === 'booked') {
       working.append(group(button('为此票签到', () => send('arrive',
         {key: ticket.key, station: place.id, revision: ticket.revision}, () => look(ticket.key)),
       {'data-assist-arrive': true})));
+    }
+    if (same && ticket.state === 'parked') {
+      if (rule.canReturn) {
+        working.append(p('本班结束（' + hour(ticket.end) + '）前可回场复排一次，复排后排在队首等候号之后。'));
+        working.append(group(button('代办回场复排', () => send('return',
+          {key: ticket.key, station: place.id, revision: ticket.revision}, () => look(ticket.key)),
+        {'data-assist-return': true})));
+      } else {
+        working.append(p('该票已失去本站复排与继续候检资格。', {class: 'muted'}));
+      }
     }
     if (same && rule.ahead !== undefined) working.append(p('前方还有 ' + rule.ahead + ' 位。'));
     view.replaceChildren(working);

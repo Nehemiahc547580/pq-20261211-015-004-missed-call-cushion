@@ -2,11 +2,11 @@ import {slots, span, time} from './timetable.js';
 import {must, minute, slot, station} from './availability.js';
 import {observed} from '../reservations/ticket.js';
 
-const states = ['booked', 'queued', 'called', 'served', 'cancelled', 'expired'];
-const label = {booked: '未签到', queued: '等候', called: '正在受理', served: '已办结',
+const states = ['booked', 'queued', 'called', 'parked', 'served', 'cancelled', 'expired'];
+const label = {booked: '未签到', queued: '等候', called: '正在受理', parked: '过号暂挂', served: '已办结',
   cancelled: '已取消', expired: '过期未到'};
 const kinds = {book: '预约', move: '改签转入', moveOut: '改签转出',
-  arrive: '签到', call: '受理', finish: '办结', cancel: '取消'};
+  arrive: '签到', call: '受理', finish: '办结', park: '过号暂挂', return: '回场复排', cancel: '取消'};
 
 export function register(location, tickets, now) {
   station(location);
@@ -16,7 +16,8 @@ export function register(location, tickets, now) {
     return {
       id: window.id, label: span(window), start: window.start, end: window.end, capacity: window.limit,
       isOpen: window.start > now, ...tally,
-      available: window.start <= now ? 0 : window.limit - tally.booked - tally.queued - tally.called - tally.served,
+      available: window.start <= now ? 0 : window.limit - tally.booked - tally.queued - tally.called
+        - tally.parked - tally.served,
     };
   });
 }
